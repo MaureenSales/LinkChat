@@ -1,0 +1,345 @@
+import sys
+import time
+import os
+import signal
+from link_layer_manager import LinkLayerManager
+from discovery import HostDiscovery
+from chat import ChatSystem
+
+class LinkChatApp:
+    """
+    Aplicación principal Link-Chat
+    Proporciona una interfaz de consola para todas las funcionalidades
+    """
+    
+    def __init__(self, interface='eth0'):
+        """
+        Inicializa la aplicación
+        
+        Args:
+            interface (str): Interfaz de red a usar
+        """
+        self.interface = interface
+        self.running = False
+        
+        # Componentes principales
+        self.link_manager = None
+        self.discovery = None
+        self.chat = None
+        
+        # Configurar manejador de señales para cierre limpio
+        signal.signal(signal.SIGINT, self._signal_handler)
+        signal.signal(signal.SIGTERM, self._signal_handler)
+    
+    def _signal_handler(self, signum, frame):
+        """Maneja señales de sistema para cierre limpio"""
+        print(f"\nRecibida señal {signum}. Cerrando aplicación...")
+        self.stop()
+        sys.exit(0)
+    
+    def start(self):
+        """Inicia la aplicación"""
+        try:
+            print("=== Link-Chat - Mensajería Capa de Enlace ===")
+            print(f"Inicializando en interfaz: {self.interface}")
+            
+            # Verificar permisos de root
+            if os.geteuid() != 0:
+                print("ADVERTENCIA: Se requieren permisos de root para raw sockets")
+                print("Ejecute como: sudo python3 main.py")
+                return False
+            
+            # Inicializar componentes
+            print("Configurando capa de enlace...")
+            self.link_manager = LinkLayerManager(self.interface)
+            
+            print("Configurando sistema de descubrimiento...")
+            self.discovery = HostDiscovery(self.link_manager)
+            
+            print("Configurando sistema de chat...")
+            self.chat = ChatSystem(self.link_manager, self.discovery)
+            
+            # Iniciar recepción asíncrona
+            self.link_manager.start_listening()
+            
+            print(f"Link-Chat iniciado exitosamente!")
+            print(f"MAC local: {self.link_manager.local_mac}")
+            print("Escriba 'help' para ver comandos disponibles")
+            
+            self.running = True
+            return True
+            
+        except Exception as e:
+            print(f"Error iniciando aplicación: {e}")
+            import traceback
+            traceback.print_exc()
+            return False
+    
+    def stop(self):
+        """Detiene la aplicación"""
+        if not self.running:
+            return
+        
+        print("Deteniendo Link-Chat...")
+        self.running = False
+        
+        if self.link_manager:
+            self.link_manager.close()
+        
+        print("Link-Chat detenido")
+    
+    def run_interactive(self):
+        """Ejecuta el bucle interactivo principal"""
+        if not self.start():
+            return
+        
+        try:
+            while self.running:
+                try:
+                    command = input("\nlink-chat> ").strip()
+                    
+                    if not command:
+                        continue
+                    
+                    self._process_command(command)
+                    
+                except EOFError:
+                    break
+                except KeyboardInterrupt:
+                    break
+                    
+        finally:
+            self.stop()
+    
+    def _process_command(self, command):
+        """
+        Procesa un comando del usuario
+        
+        Args:
+            command (str): Comando a procesar
+        """
+        parts = command.split()
+        if not parts:
+            return
+        
+        cmd = parts[0].lower()
+        
+        if cmd == 'help':
+            self._show_help()
+        
+        elif cmd == 'discover':
+            self._cmd_discover()
+        
+        elif cmd == 'list' or cmd == 'hosts':
+            self._cmd_list_hosts()
+        
+        elif cmd == 'send':
+            self._cmd_send_message(parts[1:])
+        
+        elif cmd == 'broadcast':
+            self._cmd_broadcast(parts[1:])
+        
+        elif cmd == 'conversation' or cmd == 'conv':
+            self._cmd_show_conversation(parts[1:])
+        
+        elif cmd == 'info':
+            self._cmd_show_info()
+        
+        elif cmd == 'clear':
+            os.system('clear' if os.name == 'posix' else 'cls')
+        
+        elif cmd == 'quit' or cmd == 'exit':
+            self.stop()
+        
+        else:
+            print(f"Comando desconocido: {cmd}. Escriba 'help' para ayuda.")
+    
+    def _show_help(self):
+        """Muestra la ayuda de comandos"""
+        help_text = """
+=== Comandos Disponibles ===
+
+Descubrimiento:
+  discover              - Buscar hosts Link-Chat en la red
+  list, hosts          - Listar hosts descubiertos
+  
+Mensajería:
+  send <MAC> <mensaje> - Enviar mensaje a un host específico
+  broadcast <mensaje>  - Enviar mensaje a todos los hosts
+  
+Historial:
+  conversation <MAC>   - Ver conversación con un host
+  conv <MAC>          - Alias para conversation
+  recent              - Ver conversaciones recientes
+  
+Información:
+  stats               - Mostrar estadísticas
+  info                - Mostrar información del sistema
+  
+Sistema:
+  clear               - Limpiar pantalla
+  help                - Mostrar esta ayuda
+  quit, exit          - Salir de la aplicación
+
+Ejemplos:
+  send aa:bb:cc:dd:ee:ff Hola, ¿cómo estás?
+  broadcast Mensaje para todos
+  conversation aa:bb:cc:dd:ee:ff
+        """
+        print(help_text)
+    
+    def _cmd_discover(self):
+        """Comando para descubrir hosts"""
+        print("Buscando hosts Link-Chat en la red...")
+        hosts = self.discovery.discover_hosts(timeout=3.0)
+        
+        if hosts:
+            print(f"Se encontraron {len(hosts)} hosts:")
+            print(self.discovery.list_hosts())
+        else:
+            print("No se encontraron hosts Link-Chat en la red")
+    
+    def _cmd_list_hosts(self):
+        """Comando para listar hosts"""
+        hosts = self.discovery.discovered_hosts
+        
+        if hosts:
+            print(self.discovery.list_hosts())
+        else:
+            print("No hay hosts descubiertos. Ejecute 'discover' primero.")
+    
+    def _cmd_send_message(self, args):
+        """Comando para enviar mensaje"""
+        if len(args) < 2:
+            print("Uso: send <MAC> <mensaje>")
+            print("Ejemplo: send aa:bb:cc:dd:ee:ff Hola mundo")
+            return
+        
+        target_mac = args[0]
+        message = ' '.join(args[1:])
+        
+        # Validar formato MAC básico
+        if not self._is_valid_mac(target_mac):
+            print(f"Formato de MAC inválido: {target_mac}")
+            print("Use formato: XX:XX:XX:XX:XX:XX")
+            return
+        
+        self.chat.send_message(target_mac, message)
+    
+    def _cmd_broadcast(self, args):
+        """Comando para mensaje broadcast"""
+        if not args:
+            print("Uso: broadcast <mensaje>")
+            print("Ejemplo: broadcast Hola a todos")
+            return
+        
+        message = ' '.join(args)
+        self.chat.broadcast_message(message)
+    
+    def _cmd_show_conversation(self, args):
+        """Comando para mostrar conversación"""
+        if not args:
+            print("Uso: conversation <MAC>")
+            print("Ejemplo: conversation aa:bb:cc:dd:ee:ff")
+            return
+        
+        target_mac = args[0]
+        
+        if not self._is_valid_mac(target_mac):
+            print(f"Formato de MAC inválido: {target_mac}")
+            return
+        
+        self.chat.show_conversation(target_mac)
+    
+    def _cmd_show_info(self):
+        """Comando para mostrar información del sistema"""
+        print("\n=== Información del Sistema ===")
+        print(f"Interfaz de red: {self.interface}")
+        print(f"MAC local: {self.link_manager.local_mac}")
+        print(f"Hostname: {self.discovery.hostname}")
+        print(f"Estado: {'Activo' if self.running else 'Inactivo'}")
+        
+        # Información adicional del sistema
+        try:
+            import socket
+            hostname = socket.gethostname()
+            print(f"Hostname del sistema: {hostname}")
+        except:
+            pass
+    
+    def _is_valid_mac(self, mac):
+        """
+        Valida formato de dirección MAC
+        
+        Args:
+            mac (str): Dirección MAC a validar
+            
+        Returns:
+            bool: True si el formato es válido
+        """
+        if not mac:
+            return False
+        
+        parts = mac.split(':')
+        if len(parts) != 6:
+            return False
+        
+        for part in parts:
+            if len(part) != 2:
+                return False
+            try:
+                int(part, 16)
+            except ValueError:
+                return False
+        
+        return True
+
+
+def main():
+    """Función principal"""
+    # Parsear argumentos de línea de comandos
+    interface = 'eth0'  # Por defecto
+    
+    if len(sys.argv) > 1:
+        interface = sys.argv[1]
+    
+    # Mostrar información inicial
+    print("Link-Chat - Sistema de Mensajería Capa de Enlace")
+    print("===============================================")
+    print(f"Usando interfaz: {interface}")
+    
+    # Verificar si la interfaz existe
+    try:
+        with open(f'/sys/class/net/{interface}/address', 'r') as f:
+            mac = f.read().strip()
+            print(f"MAC de la interfaz: {mac}")
+    except FileNotFoundError:
+        print(f"ADVERTENCIA: No se pudo leer la interfaz {interface}")
+        print("Interfaces disponibles en /sys/class/net/:")
+        try:
+            interfaces = os.listdir('/sys/class/net/')
+            for iface in interfaces:
+                if iface != 'lo':  # Omitir loopback
+                    print(f"  - {iface}")
+        except:
+            pass
+        
+        response = input(f"¿Continuar con {interface}? (y/N): ")
+        if response.lower() != 'y':
+            sys.exit(1)
+    
+    # Crear y ejecutar aplicación
+    app = LinkChatApp(interface)
+    
+    try:
+        app.run_interactive()
+    except Exception as e:
+        print(f"Error fatal: {e}")
+        import traceback
+        traceback.print_exc()
+        app.stop()
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()
