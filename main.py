@@ -5,6 +5,7 @@ import signal
 from link_layer_manager import LinkLayerManager
 from discovery import HostDiscovery
 from chat import ChatSystem
+from filetransfer import FileTransferManager
 
 class LinkChatApp:
     """
@@ -26,6 +27,7 @@ class LinkChatApp:
         self.link_manager = None
         self.discovery = None
         self.chat = None
+        self.file_transfer = None #componente para la transmicion de archivos 
         
         # Configurar manejador de señales para cierre limpio
         signal.signal(signal.SIGINT, self._signal_handler)
@@ -58,6 +60,9 @@ class LinkChatApp:
             
             print("Configurando sistema de chat...")
             self.chat = ChatSystem(self.link_manager, self.discovery)
+            
+            print("Configurando sistema de transferencia de archivos ...")
+            self.file_transfer = FileTransferManager(self.link_manager)
             
             # Iniciar recepción asíncrona
             self.link_manager.start_listening()
@@ -150,6 +155,9 @@ class LinkChatApp:
         
         elif cmd == 'quit' or cmd == 'exit':
             self.stop()
+            
+        elif cmd == 'sendfile':
+         self._cmd_send_file(parts[1:])
         
         else:
             print(f"Comando desconocido: {cmd}. Escriba 'help' para ayuda.")
@@ -166,6 +174,9 @@ Descubrimiento:
 Mensajería:
   send <MAC> <mensaje> - Enviar mensaje a un host específico
   broadcast <mensaje>  - Enviar mensaje a todos los hosts
+  
+Envío de Archivos:
+  sendfile <MAC> <archivo> - Enviar archivo a un host específico 
   
 Historial:
   conversation <MAC>   - Ver conversación con un host
@@ -250,6 +261,24 @@ Ejemplos:
             return
         
         self.chat.show_conversation(target_mac)
+        
+    def _cmd_send_file(self, args):
+        if len(args) < 2:
+         print("Uso: sendfile <MAC> <ruta_archivo>")
+         return
+
+        target_mac = args[0]
+        filepath = ' '.join(args[1:])
+
+        if not self._is_valid_mac(target_mac):
+         print(f"MAC inválida: {target_mac}")
+         return
+
+        if not os.path.isfile(filepath):
+         print(f"Archivo no encontrado: {filepath}")
+         return
+
+        self.file_transfer.send_file(target_mac, filepath)
     
     def _cmd_show_info(self):
         """Comando para mostrar información del sistema"""

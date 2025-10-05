@@ -6,19 +6,19 @@ El objetivo del proyecto es la implementación de una aplicación de mensajería
 
 ## Requisitos Mínimos 3 puntos :
 
-1. Mensajería ordenador a ordenador (D)
-2. Intercambio de archivos entre ordenadores, pto a pto (M)
-3. Interfaz que permita el empleo de su aplicación, mínimo una interfaz de consola. (OK)
-4. Propuesta de solución sobre docker ( red virtualizada ) y fuera del mismo ( red física ) (D)
+1. Mensajería ordenador a ordenador
+2. Intercambio de archivos entre ordenadores, pto a pto
+3. Interfaz que permita el empleo de su aplicación, mínimo una interfaz de consola.
+4. Propuesta de solución sobre docker ( red virtualizada ) y fuera del mismo ( red física )
  
 
 ## Extras:
-1. Intercambio exitoso de cualquier tamaño de archivo o mensaje. 0.5 ptos (D)
-2. Identificación automática de cualquier ordenador en la red. 0.25 ptos (M)
-3. Mensajería de uno a todos. 0.25 ptos. (M)
-4. Envío y recepción de carpetas. 0.25 ptos (D)
-5. Implementación de una capa de seguridad. 0.5 ptos. (M)
-6. Interfaz Visual 
+1. Intercambio exitoso de cualquier tamaño de archivo o mensaje. 0.5 ptos
+2. Identificación automática de cualquier ordenador en la red. 0.25 ptos
+3. Mensajería de uno a todos. 0.25 ptos.
+4. Envío y recepción de carpetas. 0.25 ptos
+5. Implementación de una capa de seguridad. 0.5 ptos.
+6. Interfaz Visual:
 - Interfaz alternativa a la consola 0.25
 - Experiencia de usuario 0.25
 - Fluidez y diseño 0.25
