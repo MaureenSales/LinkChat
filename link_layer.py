@@ -13,8 +13,13 @@ ETHERTYPE_LINKCHAT = 0x88B7  # EtherType personalizado para Link-Chat
 BROADCAST_MAC = 'ff:ff:ff:ff:ff:ff'
 
 class LinkLayer:
-    def __init__(self, interface: 'eth0'):
-        """ iterface: Nombre de la interfaz de red (ej. 'eth0') """
+    def __init__(self, interface='eth0'):  
+        """ 
+        Inicializa la capa de enlace
+        
+        Args:
+            interface (str): Nombre de la interfaz de red (ej. 'eth0')
+        """
         self.interface = interface
         self.local_mac = self._get_interface_mac()
         self.sock = None
@@ -29,9 +34,12 @@ class LinkLayer:
             str: Dirección MAC en formato XX:XX:XX:XX:XX:XX
         """
         # Leer MAC desde /sys/class/net
-        with open(f'/sys/class/net/{self.interface}/address', 'r') as f:
-            mac = f.read().strip()
-            return mac
+        try:
+            with open(f'/sys/class/net/{self.interface}/address', 'r') as f:
+                mac = f.read().strip()
+                return mac
+        except FileNotFoundError:
+            raise ValueError(f"Interfaz {self.interface} no encontrada")
 
     def _create_socket(self):
         """Crea y configura raw socket para la comunicación"""
@@ -108,6 +116,3 @@ class LinkLayer:
             self.sock.close()
             self.sock = None
             print("Socket cerrado")
-    
-
-

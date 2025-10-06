@@ -1,5 +1,4 @@
 """
-discovery.py
 Implementa el descubrimiento de hosts Link-Chat en la red local usando broadcast.
 """
 
@@ -16,6 +15,7 @@ class HostDiscovery:
         self.discovered_hosts = {}  # MAC -> (host_name, last_seen, capabilities)
         self.hostname = self._get_hostname()
         self.capabilities = ['chat', 'file_transfer']
+        self.running = True  
 
         self.link_manager.register_handler(MessageType.DISCOVERY, self._handle_discovery)
         self.link_manager.register_handler(MessageType.DISCOVERY_REPLY, self._handle_discovery_reply)
@@ -84,8 +84,8 @@ class HostDiscovery:
             'first_seen': host_data.get('timestamp', time.time())
         }
 
-    def get_discovered_host(self):
-        return dict(self.discover_hosts)
+    def get_discovered_hosts(self):  
+        return dict(self.discovered_hosts)  
 
     def get_host_info(self, mac):
         return self.discovered_hosts.get(mac.lower())
@@ -98,13 +98,24 @@ class HostDiscovery:
         return age <= max_age
     
     def start_periodic_discovery(self, interval=60):
-        discovery_thread = threading.Thread(target= self.periodic_discover(interval), daemon=True)
+       
+        discovery_thread = threading.Thread(
+            target=self.periodic_discover, 
+            args=(interval,), 
+            daemon=True
+        )
         discovery_thread.start()
 
     def periodic_discover(self, interval):
-        while True:
+        
+        while self.running:
             time.sleep(interval)
-            self.discover_hosts(timeout=2.0)
+            if self.running:  # Verificar nuevamente después del sleep
+                self.discover_hosts(timeout=2.0)
+    
+    def stop(self):
+        """Detiene el descubrimiento periódico"""
+        self.running = False
 
     def list_hosts(self):
         """

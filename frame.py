@@ -10,9 +10,10 @@ class MessageType(IntEnum):
     DISCOVERY_REPLY = 2
     CHAT = 3
     FILE_START = 4
-    FILE_END = 5
-    ACK = 6
-    ERROR = 7
+    FILE_DATA = 5 #Nuevo tipo para fragmentos de archivos 
+    FILE_END = 6
+    ACK = 7
+    ERROR = 8
 
 
 MAX_DATA_SIZE = 1450 # Margen para encabezados y otros datos
@@ -41,6 +42,8 @@ class Frame:
         self.data_len = len(data)
         self.file_id = file_id
         self.checksum = self._calculate_checksum()
+      
+          
 
     def _calculate_checksum(self):
         """Calcula checksum simple de los datos"""
@@ -107,12 +110,14 @@ class Frame:
     def bytes_to_mac(mac_bytes):
         """Método para conversión a MAC"""
         return ':'.join(f'{b:02x}' for b in mac_bytes)
-
-    def verify_checksum(self):
-        """Verifica la integridad de los datos"""
-        calculated = self._calculate_checksum()
-        return calculated == self.checksum
     
+    def verify_checksum(self):
+            """Verifica la integridad de los datos"""
+            calculated = self._calculate_checksum()
+            return calculated == self.checksum
+      
+
+   
     def is_broadcast(self):
         """Verifica si es una trama broadcast"""
         return self.dst_mac.upper() == 'FF:FF:FF:FF:FF:FF'
