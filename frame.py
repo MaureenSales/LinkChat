@@ -9,11 +9,14 @@ class MessageType(IntEnum):
     DISCOVERY = 1
     DISCOVERY_REPLY = 2
     CHAT = 3
-    FILE_START = 4
-    FILE_DATA = 5 #Nuevo tipo para fragmentos de archivos 
-    FILE_END = 6
-    ACK = 7
-    ERROR = 8
+    MSG_START = 4
+    MSG_DATA = 5
+    MSG_END = 6
+    FILE_START = 7
+    FILE_DATA =  8
+    FILE_END = 9
+    ACK = 10
+    ERROR = 11
 
 
 MAX_DATA_SIZE = 1450 # Margen para encabezados y otros datos

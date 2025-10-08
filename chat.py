@@ -5,7 +5,7 @@ Implementa el sistema de mensajería (mensajes de texto)
 import time
 import json
 import threading
-from frame import MessageType
+from frame import MessageType, MAX_DATA_SIZE
 
 class ChatSystem:
 
@@ -14,37 +14,166 @@ class ChatSystem:
         self.link_manager = link_manager
         self.discovery = discovery
         self.message_history = []
+        self.message_metadata = {}
+        self.message_buffers_lock = threading.Lock()
 
         self.link_manager.register_handler(MessageType.CHAT, self._handle_chat_message)
+        self.link_manager.register_handler(MessageType.MSG_DATA, self._handle_chat_message_data)
+        self.link_manager.register_handler(MessageType.MSG_START, self._handle_chat_message_start)
+        self.link_manager.register_handler(MessageType.MSG_END, self._handler_chat_message_end)
+    
 
     def send_message(self, target_mac, message):
 
-        chat_data = {
-                'message':message,
-                'timestamp':time.time(),
-                'sender_hostname':self.discovery.hostname
-            }
+        message_bytes = message.encode('utf-8')
         
+        chat_data = {
+                'message': message,
+                'timestamp': time.time(),
+                'sender_hostname': self.discovery.hostname,
+                'total_fragments': 1
+            }
         data = json.dumps(chat_data).encode('utf-8')
+        
+        if len(data) < MAX_DATA_SIZE:
+            self.link_manager.send_message(
+                    dst_mac=target_mac,
+                    msg_type=MessageType.CHAT,
+                    data=data
+                )
+        else:
+            fragments = []
+            offset = 0
+            while offset < len(message_bytes):
+                chunk = message_bytes[offset:offset + MAX_DATA_SIZE]
+                fragments.append(chunk)
+                offset += MAX_DATA_SIZE
+                
+            chat_data['total_fragments'] = len(fragments)
+            chat_data.pop('message', None)
+            metadata_bytes = json.dumps(chat_data).encode('utf-8')
 
-        self.link_manager.send_message(
+            self.link_manager.send_message(
                 dst_mac=target_mac,
-                msg_type=MessageType.CHAT,
-                data=data
+                msg_type= MessageType.MSG_START,
+                data = metadata_bytes,
+                sequence=0
             )
+
+            for i, fragment in enumerate(fragments, start=1):
+                self.link_manager.send_message(
+                    dst_mac=target_mac,
+                    msg_type=MessageType.MSG_DATA,
+                    data=fragment,
+                    sequence=i
+                )
+                time.sleep(0.005)
+            
+            self.link_manager.send_message(
+                dst_mac =target_mac,
+                msg_type = MessageType.MSG_END,
+                data=b'',
+                sequence = len(fragments) + 1
+            )
+
         self._add_to_history('sent', target_mac, message,self.discovery.hostname)
 
     def _handle_chat_message(self, frame, sender_mac):
         chat_data = json.loads(frame.data.decode('utf-8'))
-            
         message = chat_data.get('message', '')
         timestamp = chat_data.get('timestamp', time.time())
         sender_hostname = chat_data.get('sender_hostname', 'Unknown')
 
         self._add_to_history('received', sender_mac, message, sender_hostname)
-
         time_str = time.strftime('%H:%M:%S', time.localtime(timestamp))
         print(f"\n[{time_str}] {sender_hostname} ({sender_mac}): {message}")
+
+    def _handle_chat_message_start(self, frame, sender_mac):
+
+        key = sender_mac.lower()
+        
+        try:
+            metadata = json.loads(frame.data.decode('utf-8'))
+            total_fragments = metadata.get('total_fragments', 0)
+            sender_hostname = metadata.get('sender_hostname', 'Unknown')
+            timestamp = metadata.get('timestamp', time.time())
+        except:
+            print(f"[Chat] Error parseando metadata de mensaje fragmentado")
+            return
+        
+        with self.message_buffers_lock:
+            self.message_metadata[key] = {
+                'fragments': [],
+                'total_fragments': total_fragments,
+                'sender_hostname': sender_hostname,
+                'timestamp': timestamp
+            }
+
+    def _handle_chat_message_data(self, frame, sender_mac):
+        
+        key = sender_mac.lower()
+        
+        with self.message_buffers_lock:
+            if key not in self.message_metadata:
+                print(f"[Chat] Fragmento recibido sin inicio (mensaje_id={frame.file_id})")
+                return
+            
+            if not frame.verify_checksum():
+                print(f"[Chat] Checksum inválido en fragmento {frame.sequence}")
+                return
+            
+            self.message_metadata[key]['fragments'].append((frame.sequence, frame.data))
+            
+            # Mostrar progreso
+            buffer_info = self.message_metadata[key]
+            current = len(buffer_info['fragments'])
+            total = buffer_info['total_fragments']
+            
+            if total > 0:
+                progress = (current / total) * 100
+                print(f"📊 Progreso: {current}/{total} fragmentos ({progress:.1f}%)", end='\r')
+        
+
+    def _handler_chat_message_end(self, frame, sender_mac):
+
+        key = sender_mac.lower()
+        
+        with self.message_buffers_lock:
+            if key not in self.message_metadata:
+                print(f"[Chat] Fin de mensaje sin inicio (mensaje_id={frame.file_id})")
+                return
+            
+            buffer_info = self.message_metadata[key]
+            fragments = buffer_info['fragments'][:]
+            sender_hostname = buffer_info['sender_hostname']
+            timestamp = buffer_info['timestamp']
+        
+        # Ordenar fragmentos por secuencia
+        fragments.sort(key=lambda tup: tup[0])
+        
+        # Ensamblar mensaje completo
+        message_bytes = b''.join([data for seq, data in fragments])
+        
+        try:
+            message = message_bytes.decode('utf-8')
+        except UnicodeDecodeError:
+            print(f"[Chat] Error decodificando mensaje fragmentado")
+            with self.message_buffers_lock:
+                del self.message_buffers[key]
+            return
+        
+        # Agregar al historial
+        self._add_to_history('received', sender_mac, message, sender_hostname)
+        
+        # Mostrar mensaje
+        time_str = time.strftime('%H:%M:%S', time.localtime(timestamp))
+        print(f"\n✓ Mensaje completo recibido!")
+        print(f"[{time_str}] {sender_hostname} ({sender_mac}):")
+        print(f"{message}")
+        
+        # Limpiar buffer
+        with self.message_buffers_lock:
+            del self.message_metadata[key]
 
     def _add_to_history(self, direction, mac, message, hostname):
         entry = {
