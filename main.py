@@ -27,18 +27,18 @@ class LinkChatApp:
         self.link_manager = None
         self.discovery = None
         self.chat = None
-        self.file_transfer = None #componente para la transmicion de archivos 
+        self.file_transfer = None
         
         # Configurar manejador de señales para cierre limpio
         signal.signal(signal.SIGINT, self._signal_handler)
         signal.signal(signal.SIGTERM, self._signal_handler)
-    
+
     def _signal_handler(self, signum, frame):
         """Maneja señales de sistema para cierre limpio"""
         print(f"\nRecibida señal {signum}. Cerrando aplicación...")
         self.stop()
         sys.exit(0)
-    
+
     def start(self):
         """Inicia la aplicación"""
         try:
@@ -79,7 +79,7 @@ class LinkChatApp:
             import traceback
             traceback.print_exc()
             return False
-    
+
     def stop(self):
         """Detiene la aplicación"""
         if not self.running:
@@ -92,7 +92,7 @@ class LinkChatApp:
             self.link_manager.close()
         
         print("Link-Chat detenido")
-    
+
     def run_interactive(self):
         """Ejecuta el bucle interactivo principal"""
         if not self.start():
@@ -115,7 +115,7 @@ class LinkChatApp:
                     
         finally:
             self.stop()
-    
+
     def _process_command(self, command):
         """
         Procesa un comando del usuario
@@ -155,13 +155,19 @@ class LinkChatApp:
         
         elif cmd == 'quit' or cmd == 'exit':
             self.stop()
-            
+        
         elif cmd == 'sendfile':
-         self._cmd_send_file(parts[1:])
+            self._cmd_send_file(parts[1:])
+        
+        elif cmd == 'sendfolder':
+            self._cmd_send_folder(parts[1:])
+        
+        elif cmd == 'listfiles':
+            self._cmd_list_files()
         
         else:
             print(f"Comando desconocido: {cmd}. Escriba 'help' para ayuda.")
-    
+
     def _show_help(self):
         """Muestra la ayuda de comandos"""
         help_text = """
@@ -170,23 +176,23 @@ class LinkChatApp:
 Descubrimiento:
   discover              - Buscar hosts Link-Chat en la red
   list, hosts          - Listar hosts descubiertos
-  
+
 Mensajería:
   send <MAC> <mensaje> - Enviar mensaje a un host específico
   broadcast <mensaje>  - Enviar mensaje a todos los hosts
-  
-Envío de Archivos:
-  sendfile <MAC> <archivo> - Enviar archivo a un host específico 
-  
+
+Archivos:
+  sendfile <MAC> <archivo> - Enviar archivo a un host
+  sendfolder <MAC> <carpeta> [comprimir] - Enviar carpeta completa
+  listfiles             - Listar archivos y carpetas recibidas
+
 Historial:
   conversation <MAC>   - Ver conversación con un host
   conv <MAC>          - Alias para conversation
-  recent              - Ver conversaciones recientes
-  
+
 Información:
-  stats               - Mostrar estadísticas
   info                - Mostrar información del sistema
-  
+
 Sistema:
   clear               - Limpiar pantalla
   help                - Mostrar esta ayuda
@@ -194,11 +200,12 @@ Sistema:
 
 Ejemplos:
   send aa:bb:cc:dd:ee:ff Hola, ¿cómo estás?
-  broadcast Mensaje para todos
-  conversation aa:bb:cc:dd:ee:ff
-        """
+  sendfile aa:bb:cc:dd:ee:ff documento.pdf
+  sendfolder aa:bb:cc:dd:ee:ff /ruta/mi_carpeta
+  sendfolder aa:bb:cc:dd:ee:ff /ruta/mi_carpeta false  # Sin compresión
+    """
         print(help_text)
-    
+
     def _cmd_discover(self):
         """Comando para descubrir hosts"""
         print("Buscando hosts Link-Chat en la red...")
@@ -209,7 +216,7 @@ Ejemplos:
             print(self.discovery.list_hosts())
         else:
             print("No se encontraron hosts Link-Chat en la red")
-    
+
     def _cmd_list_hosts(self):
         """Comando para listar hosts"""
         hosts = self.discovery.discovered_hosts
@@ -218,7 +225,7 @@ Ejemplos:
             print(self.discovery.list_hosts())
         else:
             print("No hay hosts descubiertos. Ejecute 'discover' primero.")
-    
+
     def _cmd_send_message(self, args):
         """Comando para enviar mensaje"""
         if len(args) < 2:
@@ -236,7 +243,7 @@ Ejemplos:
             return
         
         self.chat.send_message(target_mac, message)
-    
+
     def _cmd_broadcast(self, args):
         """Comando para mensaje broadcast"""
         if not args:
@@ -246,7 +253,7 @@ Ejemplos:
         
         message = ' '.join(args)
         self.chat.broadcast_message(message)
-    
+
     def _cmd_show_conversation(self, args):
         """Comando para mostrar conversación"""
         if not args:
@@ -261,25 +268,67 @@ Ejemplos:
             return
         
         self.chat.show_conversation(target_mac)
-        
-    def _cmd_send_file(self, args):
-        if len(args) < 2:
-         print("Uso: sendfile <MAC> <ruta_archivo>")
-         return
 
+    def _cmd_send_file(self, args):
+        """Comando para enviar archivo"""
+        if len(args) < 2:
+            print("Uso: sendfile <MAC> <ruta_archivo>")
+            return
+        
         target_mac = args[0]
         filepath = ' '.join(args[1:])
-
+        
         if not self._is_valid_mac(target_mac):
-         print(f"MAC inválida: {target_mac}")
-         return
-
+            print(f"MAC inválida: {target_mac}")
+            return
+        
         if not os.path.isfile(filepath):
-         print(f"Archivo no encontrado: {filepath}")
-         return
-
+            print(f"Archivo no encontrado: {filepath}")
+            return
+        
         self.file_transfer.send_file(target_mac, filepath)
-    
+
+    def _cmd_send_folder(self, args):
+        """ Comando para enviar carpetas"""
+        if len(args) < 2:
+            print("Uso: sendfolder <MAC> <ruta_carpeta> [comprimir]")
+            print("Ejemplo: sendfolder 11:22:33:44:55:66 /ruta/carpeta")
+            print("Ejemplo: sendfolder 11:22:33:44:55:66 /ruta/carpeta true")
+            return
+        
+        target_mac = args[0]
+        folder_path = ' '.join(args[1:])  # Por si tiene espacios
+        
+        # Detectar si incluye parámetro de compresión
+        compress = True  # Por defecto comprimir
+        if len(args) > 2 and args[-1].lower() in ['false', 'no', 'sin']:
+            compress = False
+            folder_path = ' '.join(args[1:-1])  # Quitar el último argumento
+        
+        if not self._is_valid_mac(target_mac):
+            print(f"MAC inválida: {target_mac}")
+            return
+        
+        if not os.path.isdir(folder_path):
+            print(f"Carpeta no encontrada: {folder_path}")
+            return
+        
+        print(f"Enviando carpeta '{os.path.basename(folder_path)}' a {target_mac}")
+        print(f"Ruta completa: {folder_path}")
+        print(f"Compresión: {'Sí' if compress else 'No'}")
+        
+        success = self.file_transfer.send_folder(target_mac, folder_path, compress=compress)
+        
+        if success:
+            print(f"✅ Carpeta enviada exitosamente")
+        else:
+            print(f"❌ Error enviando carpeta")
+
+    def _cmd_list_files(self):
+        """NUEVO: Listar archivos y carpetas recibidas"""
+        result = self.link_manager.list_received_folders()
+        print(result)
+
     def _cmd_show_info(self):
         """Comando para mostrar información del sistema"""
         print("\n=== Información del Sistema ===")
@@ -295,7 +344,7 @@ Ejemplos:
             print(f"Hostname del sistema: {hostname}")
         except:
             pass
-    
+
     def _is_valid_mac(self, mac):
         """
         Valida formato de dirección MAC
@@ -322,7 +371,6 @@ Ejemplos:
                 return False
         
         return True
-
 
 def main():
     """Función principal"""
@@ -368,7 +416,6 @@ def main():
         traceback.print_exc()
         app.stop()
         sys.exit(1)
-
 
 if __name__ == "__main__":
     main()

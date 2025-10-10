@@ -1,7 +1,6 @@
 """
 Gestor de capa de enlace, maneja recepción asíncrona y cola de mensajes
 """
-
 from link_layer import LinkLayer
 from frame import Frame, MessageType
 import threading
@@ -13,7 +12,7 @@ class LinkLayerManager:
     def __init__(self, interface='eth0'):
         self.link_layer = LinkLayer(interface)
         self.message_handlers = {}
-        self.running = True  
+        self.running = True
         self.receive_thread = None
         
     
