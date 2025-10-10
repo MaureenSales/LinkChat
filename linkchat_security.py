@@ -112,7 +112,8 @@ class SecurityLayer:
         
         key_data = {
             'public_key': b64encode(self.get_public_key_bytes()).decode('utf-8'),
-            'timestamp': time.time()
+            'timestamp': time.time(),
+            'is_request': True  # Marcar como solicitud inicial
         }
         
         data = json.dumps(key_data).encode('utf-8')
@@ -129,24 +130,33 @@ class SecurityLayer:
             key_data = json.loads(frame.data.decode('utf-8'))
             public_key_b64 = key_data['public_key']
             public_key_bytes = b64decode(public_key_b64)
+            is_request = key_data.get('is_request', False)
             
             # Almacenar clave pública del peer
             self.load_peer_public_key(sender_mac, public_key_bytes)
             
-            # Responder con nuestra clave pública
-            response_data = {
-                'public_key': b64encode(self.get_public_key_bytes()).decode('utf-8'),
-                'timestamp': time.time()
-            }
+            # Si esto es una solicitud inicial (is_request == True), el receptor
+            # es responsable de responder y de generar la clave de sesión.
+            if is_request:
+                # 1. Responder con nuestra clave pública
+                response_data = {
+                    'public_key': b64encode(self.get_public_key_bytes()).decode('utf-8'),
+                    'timestamp': time.time(),
+                    'is_request': False  # Marcar como respuesta
+                }
+                
+                self.link_manager.send_message(
+                    dst_mac=sender_mac,
+                    msg_type=MessageType.KEY_EXCHANGE,
+                    data=json.dumps(response_data).encode('utf-8')
+                )
+                
+                print(f"[Security] Respondiendo intercambio de claves a {sender_mac}")
             
-            self.link_manager.send_message(
-                dst_mac=sender_mac,
-                msg_type=MessageType.KEY_EXCHANGE,
-                data=json.dumps(response_data).encode('utf-8')
-            )
-            
-            # Generar e intercambiar clave de sesión AES
-            self._generate_and_send_session_key(sender_mac)
+                # 2. Generar y enviar la clave de sesión (solo si no existe ya)
+                #    El que inicia la comunicación (cliente) NO hace esto, solo espera.
+                if sender_mac.lower() not in self.session_keys:
+                    self._generate_and_send_session_key(sender_mac)
             
         except Exception as e:
             print(f"[Security] Error en intercambio de claves: {e}")

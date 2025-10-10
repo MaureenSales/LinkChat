@@ -6,16 +6,18 @@ import time
 import json
 import threading
 from frame import MessageType, MAX_DATA_SIZE
+from base64 import b64decode
 
 class ChatSystem:
 
-    def __init__(self, link_manager, discovery):
+    def __init__(self, link_manager, discovery, security=None):
         
         self.link_manager = link_manager
         self.discovery = discovery
         self.message_history = []
         self.message_metadata = {}
         self.message_buffers_lock = threading.Lock()
+        self.security = security
 
         self.link_manager.register_handler(MessageType.CHAT, self._handle_chat_message)
         self.link_manager.register_handler(MessageType.MSG_DATA, self._handle_chat_message_data)
@@ -79,14 +81,61 @@ class ChatSystem:
         self._add_to_history('sent', target_mac, message,self.discovery.hostname)
 
     def _handle_chat_message(self, frame, sender_mac):
-        chat_data = json.loads(frame.data.decode('utf-8'))
-        message = chat_data.get('message', '')
-        timestamp = chat_data.get('timestamp', time.time())
-        sender_hostname = chat_data.get('sender_hostname', 'Unknown')
+        """
+        Maneja un mensaje CHAT entrante.
+        Intenta descifrarlo; si falla, lo trata como un mensaje JSON no cifrado.
+        """
+        message = ""
+        sender_hostname = "Unknown"
+        timestamp = time.time()
+        is_secure = False
 
-        self._add_to_history('received', sender_mac, message, sender_hostname)
-        time_str = time.strftime('%H:%M:%S', time.localtime(timestamp))
-        print(f"\n[{time_str}] {sender_hostname} ({sender_mac}): {message}")
+        try:
+            # Decodificar el payload y parsearlo como JSON
+            data_str = frame.data.decode('utf-8')
+            chat_data = json.loads(data_str)
+            
+            # 1. VERIFICAR SI ES UN MENSAJE CIFRADO
+            # Se comprueba que 'security' esté disponible y que el JSON tenga las claves de un mensaje cifrado.
+            if self.security and 'ciphertext' in chat_data and 'tag' in chat_data:
+                try:
+                    decrypted_bytes = self.security.decrypt_message(sender_mac, chat_data)
+                    message = decrypted_bytes.decode('utf-8')
+                    is_secure = True
+                    # El hostname lo obtenemos del sistema de descubrimiento
+                    host_info = self.discovery.get_host_info(sender_mac)
+                    sender_hostname = host_info.get('hostname', 'Unknown') if host_info else 'Unknown'
+                    # El timestamp se recupera del campo 'aad' (Authenticated Data)
+                    if 'aad' in chat_data:
+                        try:
+                            timestamp = float(b64decode(chat_data['aad']).decode('utf-8'))
+                        except (ValueError, TypeError):
+                            pass # Usar el timestamp actual si falla
+                except ValueError as e:
+                    print(f"\n[Security] ⚠️  Error al descifrar mensaje de {sender_mac}: {e}")
+                    return
+            
+            # 2. SI NO, TRATARLO COMO MENSAJE JSON NORMAL (SIN CIFRAR)
+            else:
+                message = chat_data.get('message', '')
+                sender_hostname = chat_data.get('sender_hostname', 'Unknown')
+                timestamp = chat_data.get('timestamp', time.time())
+
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            # Fallback por si llega un mensaje que no es JSON (para robustez)
+            print("\n[Chat] Recibido mensaje en formato de texto plano no esperado.")
+            message = frame.data.decode('utf-8', errors='ignore')
+            host_info = self.discovery.get_host_info(sender_mac)
+            sender_hostname = host_info.get('hostname', 'Unknown') if host_info else 'Unknown'
+
+        # Guardar en el historial y mostrar en pantalla si el mensaje es válido
+        if message:
+            self._add_to_history('received', sender_mac, message, sender_hostname)
+            time_str = time.strftime('%H:%M:%S', time.localtime(timestamp))
+            secure_indicator = "🔒" if is_secure else "" # Indicador visual de mensaje seguro
+            
+            print(f"\n{secure_indicator}[{time_str}] {sender_hostname} ({sender_mac}): {message}")
+            print("link-chat> ", end='', flush=True) # Repintar el prompt
 
     def _handle_chat_message_start(self, frame, sender_mac):
 

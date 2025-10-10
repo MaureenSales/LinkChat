@@ -4,6 +4,8 @@ FROM python:3.9-slim
 # Establece el directorio de trabajo dentro del contenedor
 WORKDIR /app
 
+RUN pip install --no-cache-dir cryptography
+
 # Copia todos los archivos de tu proyecto al directorio de trabajo
 COPY . .
 

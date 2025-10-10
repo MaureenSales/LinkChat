@@ -66,7 +66,7 @@ class LinkChatApp:
             self.discovery = HostDiscovery(self.link_manager)
             
             print("Configurando sistema de chat...")
-            self.chat = ChatSystem(self.link_manager, self.discovery)
+            self.chat = ChatSystem(self.link_manager, self.discovery, self.security)
             
             print("Configurando sistema de transferencia de archivos ...")
             self.file_transfer = FileTransferManager(self.link_manager)
