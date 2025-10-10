@@ -17,6 +17,8 @@ class MessageType(IntEnum):
     FILE_END = 9
     ACK = 10
     ERROR = 11
+    KEY_EXCHANGE = 12     
+    SESSION_KEY = 13      
 
 
 MAX_DATA_SIZE = 1450 # Margen para encabezados y otros datos

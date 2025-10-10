@@ -2,10 +2,13 @@ import sys
 import time
 import os
 import signal
+from frame import MessageType
 from link_layer_manager import LinkLayerManager
 from discovery import HostDiscovery
 from chat import ChatSystem
 from filetransfer import FileTransferManager
+from linkchat_security import SecurityLayer
+import json
 
 class LinkChatApp:
     """
@@ -28,6 +31,7 @@ class LinkChatApp:
         self.discovery = None
         self.chat = None
         self.file_transfer = None
+        self.security = None
         
         # Configurar manejador de señales para cierre limpio
         signal.signal(signal.SIGINT, self._signal_handler)
@@ -54,6 +58,9 @@ class LinkChatApp:
             # Inicializar componentes
             print("Configurando capa de enlace...")
             self.link_manager = LinkLayerManager(self.interface)
+
+            print("Configurando capa de seguridad...")
+            self.security = SecurityLayer(self.link_manager, key_size=2048)
             
             print("Configurando sistema de descubrimiento...")
             self.discovery = HostDiscovery(self.link_manager)
@@ -137,6 +144,14 @@ class LinkChatApp:
         
         elif cmd == 'list' or cmd == 'hosts':
             self._cmd_list_hosts()
+        elif cmd == 'secure':
+            self._cmd_establish_secure_channel(parts[1:])
+    
+        elif cmd == 'securesend':
+            self._cmd_send_secure_message(parts[1:])
+    
+        elif cmd == 'sessions':
+            self._cmd_show_sessions()
         
         elif cmd == 'send':
             self._cmd_send_message(parts[1:])
@@ -186,6 +201,11 @@ Archivos:
   sendfolder <MAC> <carpeta> [comprimir] - Enviar carpeta completa
   listfiles             - Listar archivos y carpetas recibidas
 
+Seguridad:
+  secure <MAC>              - Establecer canal seguro con un host
+  securesend <MAC> <msg>    - Enviar mensaje cifrado
+  sessions                  - Ver sesiones seguras activas
+
 Historial:
   conversation <MAC>   - Ver conversación con un host
   conv <MAC>          - Alias para conversation
@@ -225,6 +245,76 @@ Ejemplos:
             print(self.discovery.list_hosts())
         else:
             print("No hay hosts descubiertos. Ejecute 'discover' primero.")
+    
+    def _cmd_establish_secure_channel(self, args):
+        """Establece canal seguro con un host"""
+        if not args:
+            print("Uso: secure <MAC>")
+            return
+        
+        target_mac = args[0]
+        
+        if not self._is_valid_mac(target_mac):
+            print(f"MAC inválida: {target_mac}")
+            return
+    
+        print(f"Estableciendo canal seguro con {target_mac}...")
+        self.security.exchange_keys(target_mac)
+        print("Intercambio de claves iniciado. Espere unos segundos...")
+
+    def _cmd_send_secure_message(self, args):
+        """Envía mensaje cifrado"""
+        if len(args) < 2:
+            print("Uso: securesend <MAC> <mensaje>")
+            return
+        
+        target_mac = args[0]
+        message = ' '.join(args[1:])
+        
+        if not self._is_valid_mac(target_mac):
+            print(f"MAC inválida: {target_mac}")
+            return
+        
+        # Verificar que existe canal seguro
+        if not self.security.has_session_key(target_mac):
+            print(f"⚠️  No hay canal seguro con {target_mac}")
+            print("Ejecute primero: secure " + target_mac)
+            return
+        
+        try:
+            # Cifrar mensaje
+            plaintext = message.encode('utf-8')
+            encrypted_msg = self.security.encrypt_message(target_mac, plaintext)
+            
+            # Enviar como JSON
+            data = json.dumps(encrypted_msg).encode('utf-8')
+            self.link_manager.send_message(
+                dst_mac=target_mac,
+                msg_type=MessageType.CHAT,  # Reusar tipo CHAT
+                data=data
+            )
+            
+            print(f"🔒 Mensaje cifrado enviado a {target_mac}")
+            
+        except Exception as e:
+            print(f"Error cifrando mensaje: {e}")
+
+    def _cmd_show_sessions(self):
+        """Muestra sesiones seguras activas"""
+        info = self.security.get_session_info()
+        
+        print("\n=== Sesiones Seguras ===")
+        print(f"Sesiones activas: {info['active_sessions']}")
+        print(f"Peers conocidos: {info['known_peers']}")
+        
+        if info['sessions']:
+            print("\nHosts con canal seguro:")
+            for mac in info['sessions']:
+                host_info = self.discovery.get_host_info(mac)
+                hostname = host_info['hostname'] if host_info else 'Unknown'
+                print(f"  🔐 {mac} ({hostname})")
+        else:
+            print("No hay sesiones activas")
 
     def _cmd_send_message(self, args):
         """Comando para enviar mensaje"""
