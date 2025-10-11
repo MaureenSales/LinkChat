@@ -33,6 +33,7 @@ class SecurityLayer:
             link_manager: Gestor de capa de enlace
             key_size: Tamaño de claves RSA (2048 o 4096)
         """
+
         self.link_manager = link_manager
         self.key_size = key_size
         
@@ -72,6 +73,24 @@ class SecurityLayer:
         self.public_key = self.private_key.public_key()
         
         print("[Security] ✓ Claves generadas")
+
+    def send_secure_msg(self, target_mac, message):
+        try:
+            # Cifrar mensaje
+            plaintext = message.encode('utf-8')
+            encrypted_msg = self.encrypt_message(target_mac, plaintext)
+            
+            # Enviar como JSON
+            import json
+            data = json.dumps(encrypted_msg).encode('utf-8')
+            self.link_manager.send_message(
+                dst_mac=target_mac,
+                msg_type= MessageType.CHAT,  # Reusar tipo CHAT
+                data=data
+            )
+            
+        except Exception as e:
+            print(f"Error cifrando mensaje: {e}")
 
     def get_public_key_bytes(self):
         """Obtiene la clave pública en formato bytes para transmisión"""

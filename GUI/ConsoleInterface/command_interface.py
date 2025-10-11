@@ -1,6 +1,19 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
+
+class Colors:
+    """Códigos ANSI para colores en terminal"""
+    HEADER = '\033[95m'
+    OKBLUE = '\033[94m'
+    OKCYAN = '\033[96m'
+    OKGREEN = '\033[92m'
+    WARNING = '\033[93m'
+    FAIL = '\033[91m'
+    ENDC = '\033[0m'
+    BOLD = '\033[1m'
+    UNDERLINE = '\033[4m'
+
 class Command(ABC):
      @abstractmethod
      def execute(self, *args, **kwargs):
@@ -10,50 +23,52 @@ class Command(ABC):
 class Help(Command):
 
     def execute(self, *args, **kwargs):
-        """Muestra la ayuda de comandos"""
-        help_text = """
-=== Comandos Disponibles ===
+        """Muestra ayuda mejorada con colores"""
+        help_text = f"""
+{Colors.BOLD}╔═══════════════════════════════════════════════╗
+║        LINK-CHAT - COMANDOS DISPONIBLES       ║
+╚═══════════════════════════════════════════════╝{Colors.ENDC}
 
-Descubrimiento:
-  discover              - Buscar hosts Link-Chat en la red
-  list, hosts          - Listar hosts descubiertos
+{Colors.HEADER}🔍 DESCUBRIMIENTO{Colors.ENDC}
+  discover, d, scan       Buscar hosts en la red
+  list, l, ls, hosts      Listar hosts descubiertos
 
-Mensajería:
-  send <MAC> <mensaje> - Enviar mensaje a un host específico
-  broadcast <mensaje>  - Enviar mensaje a todos los hosts
+{Colors.HEADER}💬 MENSAJERÍA{Colors.ENDC}
+  send, s <MAC> <msg>     Enviar mensaje
+  broadcast, bc <msg>     Mensaje a todos
+  conv, c <MAC>           Ver conversación
 
-Archivos:
-  sendfile <MAC> <archivo> - Enviar archivo a un host
-  sendfolder <MAC> <carpeta> [comprimir] - Enviar carpeta completa
-  listfiles             - Listar archivos y carpetas recibidas
+{Colors.HEADER}📁 ARCHIVOS{Colors.ENDC}
+  sendfile, sf <MAC> <archivo>       Enviar archivo
+  sendfolder, sfd <MAC> <carpeta>    Enviar carpeta
+  listfiles, lf                      Listar recibidos
 
-Seguridad:
-  secure <MAC>              - Establecer canal seguro con un host
-  securesend <MAC> <msg>    - Enviar mensaje cifrado
-  sessions                  - Ver sesiones seguras activas
+{Colors.HEADER}🔐 SEGURIDAD{Colors.ENDC}
+  secure, sec <MAC>       Establecer canal seguro
+  securesend, ss <MAC>    Enviar mensaje cifrado
+  sessions, sess          Ver sesiones activas
 
-Historial:
-  conversation <MAC>   - Ver conversación con un host
-  conv <MAC>          - Alias para conversation
+{Colors.HEADER}👤 PERFIL{Colors.ENDC}
+  profilename, pn <nombre>       Cambiar nombre
+  description, desc <texto>      Actualizar bio
 
-Información:
-  info                - Mostrar información del sistema
+{Colors.HEADER}⚙️  SISTEMA{Colors.ENDC}
+  info, i                 Información del sistema
+  clear, cls              Limpiar pantalla
+  help, h, ?              Mostrar ayuda
+  exit, quit, q           Salir
 
-Perfil:
-    profilename       - Cambiar nombre de perfil de usuario
-    description       - Agregar o cambiar descripción del perfil 
-
-Sistema:
-  clear               - Limpiar pantalla
-  help                - Mostrar esta ayuda
-  quit, exit          - Salir de la aplicación
-
-Ejemplos:
-  send aa:bb:cc:dd:ee:ff Hola, ¿cómo estás?
-  sendfile aa:bb:cc:dd:ee:ff documento.pdf
-  sendfolder aa:bb:cc:dd:ee:ff /ruta/mi_carpeta
-  sendfolder aa:bb:cc:dd:ee:ff /ruta/mi_carpeta false  # Sin compresión
-    """
+{Colors.OKGREEN}💡 TIPS:{Colors.ENDC}
+  • Use TAB para autocompletar comandos y MACs
+  • Los alias cortos están disponibles (ej: 's' en vez de 'send')
+  • Presione ↑/↓ para navegar el historial de comandos
+  
+{Colors.OKCYAN}📖 EJEMPLOS:{Colors.ENDC}
+  s aa:bb:cc:dd:ee:ff Hola!
+  sf aa:bb:cc:dd:ee:ff documento.pdf
+  bc ¿Alguien disponible?
+  conv aa:bb:cc:dd:ee:ff
+"""
         print(help_text)
 
 @dataclass
@@ -61,25 +76,45 @@ class Discover(Command):
     discovery: 'HostDiscovery'
 
     def execute(self, *args, **kwargs):
-        print("Buscando hosts Link-Chat en la red...")
+        print(f"{Colors.OKCYAN}🔍 Buscando hosts en la red...{Colors.ENDC}")
         hosts = self.discovery.discover_hosts(timeout=3.0)
         if hosts:
-            print(f"Se encontraron {len(hosts)} hosts:")
-            print(self.discovery.list_hosts())
+            print(f"{Colors.OKGREEN}✓ Se encontraron {len(hosts)} hosts{Colors.ENDC}")
         else:
-            print("No se encontraron hosts Link-Chat en la red")
+            print(f"{Colors.WARNING}⚠ No se encontraron hosts{Colors.ENDC}")
 
 @dataclass
 class ListHost(Command):
     discovery: 'HostDiscovery'
 
     def execute(self, *args, **kwargs):
+        """Muestra hosts en formato tabla mejorado"""
         hosts = self.discovery.discovered_hosts
         
-        if hosts:
-            print(self.discovery.list_hosts())
-        else:
-            print("No hay hosts descubiertos. Ejecute 'discover' primero.")
+        if not hosts:
+            print(f"{Colors.WARNING}⚠ No hay hosts descubiertos{Colors.ENDC}")
+            print(f"💡 Ejecute 'discover' para buscar hosts")
+            return
+        
+        print(f"\n{Colors.BOLD}╔═══ Hosts Descubiertos ═══╗{Colors.ENDC}")
+        
+        for mac, info in hosts.items():
+            online = self.discovery.is_host_online(mac)
+            status_color = Colors.OKGREEN if online else Colors.WARNING
+            status = "●" if online else "○"
+            
+            print(f"\n{status_color}{status}{Colors.ENDC} {Colors.BOLD}{info['profile_name']}{Colors.ENDC}")
+            print(f"   MAC: {Colors.OKCYAN}{mac}{Colors.ENDC}")
+            print(f"   Host: {info['hostname']}")
+            if info['description'].strip():
+                print(f"   Bio: {info['description']}")
+            import time
+            age = int(time.time() - info['last_seen'])
+            if online:
+                print(f"   {Colors.OKGREEN}Visto hace {age}s{Colors.ENDC}")
+        
+        print(f"\n{Colors.BOLD}╚{'═' * 30}╝{Colors.ENDC}\n")
+    
 
 @dataclass
 class EstablishSecureChannel(Command):
@@ -88,14 +123,13 @@ class EstablishSecureChannel(Command):
 
     def execute(self, *args, **kwargs):
     
-        print(f"Estableciendo canal seguro con {self.target_mac}...")
+        print(f"{Colors.OKCYAN}🔐 Estableciendo canal seguro...{Colors.ENDC}")
         self.security.exchange_keys(self.target_mac)
         print("Intercambio de claves iniciado. Espere unos segundos...")
 
 @dataclass 
 class SendSecureMsg(Command):
     security: 'SecurityLayer'
-    link_manager: 'LinkLayerManager'
     target_mac: str
     message: str
 
@@ -103,49 +137,37 @@ class SendSecureMsg(Command):
         
         # Verificar que existe canal seguro
         if not self.security.has_session_key(self.target_mac):
-            print(f"⚠️  No hay canal seguro con {self.target_mac}")
-            print("Ejecute primero: secure " + self.target_mac)
+            print(f"{Colors.FAIL}✗ ⚠️  No hay canal seguro con {self.target_mac}")
+            print("💡Ejecute primero: secure " + self.target_mac)
             return
-        
-        try:
-            # Cifrar mensaje
-            plaintext = self.message.encode('utf-8')
-            encrypted_msg = self.security.encrypt_message(self.target_mac, plaintext)
+        try: 
+            self.security.send_secure_msg(target_mac=self.target_mac, message=self.message)
+            print(f"{Colors.OKGREEN}✓ 🔒 Mensaje cifrado enviado a {self.target_mac}")
+        except: pass
             
-            # Enviar como JSON
-            import json
-            data = json.dumps(encrypted_msg).encode('utf-8')
-            self.link_manager.send_message(
-                dst_mac=self.target_mac,
-                msg_type=self.security.MessageType.CHAT,  # Reusar tipo CHAT
-                data=data
-            )
-            
-            print(f"🔒 Mensaje cifrado enviado a {self.target_mac}")
-            
-        except Exception as e:
-            print(f"Error cifrando mensaje: {e}")
-
 @dataclass
 class ShowSessions(Command):
     security: 'SecurityLayer'
     discovery: 'HostDiscovery'
 
     def execute(self, *args, **kwargs):
+        """Muestra sesiones seguras activas"""
         info = self.security.get_session_info()
         
-        print("\n=== Sesiones Seguras ===")
-        print(f"Sesiones activas: {info['active_sessions']}")
-        print(f"Peers conocidos: {info['known_peers']}")
+        print(f"\n{Colors.BOLD}╔═══ Sesiones Seguras ═══╗{Colors.ENDC}")
+        print(f"Activas: {Colors.OKGREEN}{info['active_sessions']}{Colors.ENDC}")
+        print(f"Peers: {info['known_peers']}")
         
         if info['sessions']:
-            print("\nHosts con canal seguro:")
+            print(f"\n{Colors.BOLD}Canales seguros:{Colors.ENDC}")
             for mac in info['sessions']:
                 host_info = self.discovery.get_host_info(mac)
-                hostname = host_info['hostname'] if host_info else 'Unknown'
-                print(f"  🔐 {mac} ({hostname})")
+                name = host_info.get('profile_name', 'Unknown') if host_info else 'Unknown'
+                print(f"  🔒 {name} ({Colors.OKCYAN}{mac}{Colors.ENDC})")
         else:
-            print("No hay sesiones activas")
+            print(f"\n{Colors.WARNING}No hay sesiones activas{Colors.ENDC}")
+        
+        print(f"{Colors.BOLD}╚{'═' * 30}╝{Colors.ENDC}\n")
 
 @dataclass
 class SendMesg(Command):
@@ -154,8 +176,8 @@ class SendMesg(Command):
     message: str
 
     def execute(self, *args, **kwargs):
-
         self.chat_system.send_message(self.target_mac, self.message)
+        print(f"{Colors.OKGREEN}✓ Mensaje enviado{Colors.ENDC}")
 
 @dataclass
 class Broadcast(Command):
@@ -184,7 +206,7 @@ class SendFile(Command):
         
         import os
         if not os.path.isfile(self.filepath):
-            print(f"Archivo no encontrado: {self.file_path}")
+            print(f"{Colors.FAIL}✗ Archivo no encontrado: {self.file_path}")
             return
         
         self.file_transfer.send_file(self.target_mac, self.file_path)
@@ -200,12 +222,12 @@ class SendFolder(Command):
 
         import os
         if not os.path.isdir(self.folder_path):
-            print(f"Carpeta no encontrada: {self.folder_path}")
+            print(f"{Colors.FAIL}✗ Carpeta no encontrada: {self.folder_path}")
             return
         
-        print(f"Enviando carpeta '{os.path.basename(self.folder_path)}' a {self.target_mac}")
-        print(f"Ruta completa: {self.folder_path}")
-        print(f"Compresión: {'Sí' if self.compress else 'No'}")
+        print(f"{Colors.OKCYAN} Enviando carpeta '{os.path.basename(self.folder_path)}' a {self.target_mac}{Colors.ENDC}")
+        print(f"{Colors.OKCYAN} Ruta completa: {self.folder_path}{Colors.ENDC}")
+        print(f"{Colors.OKBLUE} Compresión: {'Sí' if self.compress else 'No'} {Colors.ENDC}")
         
         success = self.file_transfer.send_folder(self.target_mac, self.folder_path, self.compress)
         
@@ -231,21 +253,15 @@ class ShowInfo(Command):
     
 
     def execute(self, *args, **kwargs):
-        print("\n=== Información del Sistema ===")
-        print(f"Interfaz de red: {self.interface}")
-        print(f"MAC local: {self.link_manager.local_mac}")
+        """Muestra información del sistema"""
+        print(f"\n{Colors.BOLD}╔═══ Información del Sistema ═══╗{Colors.ENDC}")
+        print(f"Interfaz: {Colors.OKCYAN}{self.interface}{Colors.ENDC}")
+        print(f"MAC: {Colors.OKCYAN}{self.link_manager.local_mac}{Colors.ENDC}")
         print(f"Hostname: {self.discovery.hostname}")
-        print(f"Nombre: {self.discovery.profile_name}")
+        print(f"Nombre: {Colors.BOLD}{self.discovery.profile_name}{Colors.ENDC}")
         print(f"Descripción: {self.discovery.description}")
-        print(f"Estado: {'Activo' if self.running else 'Inactivo'}")
-        
-        # Información adicional del sistema
-        try:
-            import socket
-            hostname = socket.gethostname()
-            print(f"Hostname del sistema: {hostname}")
-        except:
-            pass
+        print(f"Estado: {Colors.OKGREEN if self.running else Colors.FAIL}{'Activo' if self.running else 'Inactivo'}{Colors.ENDC}")
+        print(f"{Colors.BOLD}╚{'═' * 40}╝{Colors.ENDC}\n")
 
 @dataclass 
 class ProfileName(Command):
@@ -254,7 +270,7 @@ class ProfileName(Command):
 
     def execute(self, *args, **kwargs):
         self.discovery.change_profile_name(self.text)
-        print(f"Nombre cambiado correctamente a {self.text}")
+        print(f"{Colors.OKGREEN}✓ Nombre cambiado a: {self.text}{Colors.ENDC}")
 
 @dataclass 
 class Description(Command):
@@ -263,4 +279,4 @@ class Description(Command):
 
     def execute(self, *args, **kwargs):
         self.discovery.save_description(self.text)
-        print(f"Descripción actual: {self.text}")
+        print(f"{Colors.OKGREEN}✓ Descripción actualizada{Colors.ENDC}")
