@@ -3,6 +3,7 @@ Define la estructura de una trama ethernet para la capa de enlace y el protocolo
 """
 
 import struct
+import re
 from enum import IntEnum
 
 class MessageType(IntEnum):
@@ -116,12 +117,25 @@ class Frame:
         """Método para conversión a MAC"""
         return ':'.join(f'{b:02x}' for b in mac_bytes)
     
+    @staticmethod
+    def is_valid_mac(mac_str):
+        """
+        Verifica si una cadena es una dirección MAC válida (XX:XX:XX:XX:XX:XX)
+        
+        Args:
+            mac_str (str): Cadena a verificar.
+            
+        Returns:
+            bool: True si es una MAC válida, False en caso contrario.
+        """
+        # Expresión regular para el formato MAC estándar con dos puntos
+        mac_pattern = r'^([0-9A-Fa-f]{2}[:-]){5}([0-9A-Fa-f]{2})$'
+        return re.match(mac_pattern, mac_str) is not None
+    
     def verify_checksum(self):
             """Verifica la integridad de los datos"""
             calculated = self._calculate_checksum()
             return calculated == self.checksum
-      
-
    
     def is_broadcast(self):
         """Verifica si es una trama broadcast"""

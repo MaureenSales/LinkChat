@@ -15,6 +15,8 @@ class HostDiscovery:
         self.discovered_hosts = {}  # MAC -> (host_name, last_seen, capabilities)
         self.hostname = self._get_hostname()
         self.capabilities = ['chat', 'file_transfer']
+        self.profile_name = self.hostname
+        self.description = " "
         self.running = True  
 
         self.link_manager.register_handler(MessageType.DISCOVERY, self._handle_discovery)
@@ -32,6 +34,8 @@ class HostDiscovery:
 
         discovery_data = {
             'hostname': self.hostname,
+            'profile_name': self.profile_name,
+            'description': self.description,
             'capabilities': self.capabilities,
             'timestamp': time.time()
         }
@@ -46,7 +50,6 @@ class HostDiscovery:
 
         return dict(self.discovered_hosts)
 
-
     def _handle_discovery(self, frame, sender_mac):
         """Maneja mensajes de descubrimiento entrantes"""
 
@@ -55,7 +58,9 @@ class HostDiscovery:
         reply_data = {
                 'hostname': self.hostname,
                 'capabilities': self.capabilities,
-                'timestamp': time.time()
+                'timestamp': time.time(),
+                'profile_name': self.profile_name,
+                'description': self.description
             }
 
         reply_payload = json.dumps(reply_data).encode('utf-8')
@@ -79,6 +84,8 @@ class HostDiscovery:
         
         self.discovered_hosts[mac.lower()] = {
             'hostname': host_data.get('hostname', 'Unknown'),
+            'profile_name': host_data.get('profile_name', 'Unknown'),
+            'description': host_data.get('description', 'Unknown'),
             'capabilities': host_data.get('capabilities', []),
             'last_seen': time.time(),
             'first_seen': host_data.get('timestamp', time.time())
@@ -90,6 +97,12 @@ class HostDiscovery:
     def get_host_info(self, mac):
         return self.discovered_hosts.get(mac.lower())
     
+    def change_profile_name(self, name):
+        self.profile_name = name
+    
+    def save_description(self, description):
+        self.description = description
+
     def is_host_online(self, mac, max_age=3000):
         host_info = self.get_host_info(mac)
         if not host_info: 
@@ -138,6 +151,8 @@ class HostDiscovery:
             output.append(f"  Hostname: {info['hostname']}")
             output.append(f"  Capacidades: {', '.join(info['capabilities'])}")
             output.append(f"  Estado: {status} (visto hace {age:.0f}s)")
+            output.append(f"  Nombre: {info['profile_name']}")
+            output.append(f"  Descripcion: {info['description']}")
             output.append("")
         
         return "\n".join(output)

@@ -78,7 +78,7 @@ class ChatSystem:
                 sequence = len(fragments) + 1
             )
 
-        self._add_to_history('sent', target_mac, message,self.discovery.hostname)
+        self._add_to_history('sent', target_mac, message, self.discovery.profile_name)
 
     def _handle_chat_message(self, frame, sender_mac):
         """
@@ -86,6 +86,7 @@ class ChatSystem:
         Intenta descifrarlo; si falla, lo trata como un mensaje JSON no cifrado.
         """
         message = ""
+        sender_profile_name = "Unknown"
         sender_hostname = "Unknown"
         timestamp = time.time()
         is_secure = False
@@ -96,21 +97,22 @@ class ChatSystem:
             chat_data = json.loads(data_str)
             
             # 1. VERIFICAR SI ES UN MENSAJE CIFRADO
-            # Se comprueba que 'security' esté disponible y que el JSON tenga las claves de un mensaje cifrado.
             if self.security and 'ciphertext' in chat_data and 'tag' in chat_data:
                 try:
                     decrypted_bytes = self.security.decrypt_message(sender_mac, chat_data)
                     message = decrypted_bytes.decode('utf-8')
                     is_secure = True
-                    # El hostname lo obtenemos del sistema de descubrimiento
+                    # Obtener información del host
                     host_info = self.discovery.get_host_info(sender_mac)
-                    sender_hostname = host_info.get('hostname', 'Unknown') if host_info else 'Unknown'
-                    # El timestamp se recupera del campo 'aad' (Authenticated Data)
+                    if host_info:
+                        sender_profile_name = host_info.get('profile_name', 'Unknown')
+                        sender_hostname = host_info.get('hostname', 'Unknown')
+                    # El timestamp se recupera del campo 'aad'
                     if 'aad' in chat_data:
                         try:
                             timestamp = float(b64decode(chat_data['aad']).decode('utf-8'))
                         except (ValueError, TypeError):
-                            pass # Usar el timestamp actual si falla
+                            pass
                 except ValueError as e:
                     print(f"\n[Security] ⚠️  Error al descifrar mensaje de {sender_mac}: {e}")
                     return
@@ -120,22 +122,28 @@ class ChatSystem:
                 message = chat_data.get('message', '')
                 sender_hostname = chat_data.get('sender_hostname', 'Unknown')
                 timestamp = chat_data.get('timestamp', time.time())
+                # Obtener profile_name desde discovery
+                host_info = self.discovery.get_host_info(sender_mac)
+                sender_profile_name = host_info.get('profile_name', sender_hostname) if host_info else sender_hostname
 
         except (json.JSONDecodeError, UnicodeDecodeError):
-            # Fallback por si llega un mensaje que no es JSON (para robustez)
+            # Fallback por si llega un mensaje que no es JSON
             print("\n[Chat] Recibido mensaje en formato de texto plano no esperado.")
             message = frame.data.decode('utf-8', errors='ignore')
             host_info = self.discovery.get_host_info(sender_mac)
-            sender_hostname = host_info.get('hostname', 'Unknown') if host_info else 'Unknown'
+            if host_info:
+                sender_profile_name = host_info.get('profile_name', 'Unknown')
+                sender_hostname = host_info.get('hostname', 'Unknown')
 
         # Guardar en el historial y mostrar en pantalla si el mensaje es válido
         if message:
-            self._add_to_history('received', sender_mac, message, sender_hostname)
+            self._add_to_history('received', sender_mac, message, sender_profile_name)
             time_str = time.strftime('%H:%M:%S', time.localtime(timestamp))
-            secure_indicator = "🔒" if is_secure else "" # Indicador visual de mensaje seguro
+            secure_indicator = "🔒" if is_secure else ""
             
-            print(f"\n{secure_indicator}[{time_str}] {sender_hostname} ({sender_mac}): {message}")
-            print("link-chat> ", end='', flush=True) # Repintar el prompt
+            # Mostrar con profile_name
+            print(f"\n{secure_indicator}[{time_str}] {sender_profile_name} ({sender_mac}): {message}")
+            print("link-chat> ", end='', flush=True)
 
     def _handle_chat_message_start(self, frame, sender_mac):
 
@@ -181,7 +189,6 @@ class ChatSystem:
             if total > 0:
                 progress = (current / total) * 100
                 print(f"📊 Progreso: {current}/{total} fragmentos ({progress:.1f}%)", end='\r')
-        
 
     def _handler_chat_message_end(self, frame, sender_mac):
 
@@ -197,6 +204,10 @@ class ChatSystem:
             sender_hostname = buffer_info['sender_hostname']
             timestamp = buffer_info['timestamp']
         
+        # Obtener profile_name del discovery
+        host_info = self.discovery.get_host_info(sender_mac)
+        sender_profile_name = host_info.get('profile_name', sender_hostname) if host_info else sender_hostname
+        
         # Ordenar fragmentos por secuencia
         fragments.sort(key=lambda tup: tup[0])
         
@@ -208,27 +219,31 @@ class ChatSystem:
         except UnicodeDecodeError:
             print(f"[Chat] Error decodificando mensaje fragmentado")
             with self.message_buffers_lock:
-                del self.message_buffers[key]
+                del self.message_metadata[key]
             return
         
-        # Agregar al historial
-        self._add_to_history('received', sender_mac, message, sender_hostname)
+        # Agregar al historial con profile_name
+        self._add_to_history('received', sender_mac, message, sender_profile_name)
         
-        # Mostrar mensaje
+        # Mostrar mensaje con profile_name
         time_str = time.strftime('%H:%M:%S', time.localtime(timestamp))
         print(f"\n✓ Mensaje completo recibido!")
-        print(f"[{time_str}] {sender_hostname} ({sender_mac}):")
+        print(f"[{time_str}] {sender_profile_name} ({sender_mac}):")
         print(f"{message}")
         
         # Limpiar buffer
         with self.message_buffers_lock:
             del self.message_metadata[key]
 
-    def _add_to_history(self, direction, mac, message, hostname):
+
+    def _add_to_history(self, direction, mac, message, display_name):
+        """
+        display_name puede ser profile_name o hostname según corresponda
+        """
         entry = {
             'direction': direction,
             'mac': mac,
-            'hostname': hostname,
+            'display_name': display_name,
             'message': message,
             'timestamp': time.time()
         }
@@ -258,31 +273,27 @@ class ChatSystem:
         Muestra el historial de conversación con un host
         """
         host_info = self.discovery.get_host_info(mac)
-        hostname = host_info['hostname'] if host_info else 'Unknown'
+        display_name = host_info.get('profile_name', 'Unknown') if host_info else 'Unknown'
         
         conversation = self.get_conversation(mac)
         
         if not conversation:
-            print(f"No hay conversación con {hostname} ({mac})")
+            print(f"No hay conversación con {display_name} ({mac})")
             return
         
-        print(f"\n=== Conversación con {hostname} ({mac}) ===")
+        print(f"\n╔═══ Conversación con {display_name} ({mac}) ═══╗")
         
         for entry in conversation:
             time_str = time.strftime('%H:%M:%S', time.localtime(entry['timestamp']))
             direction_symbol = "→" if entry['direction'] == 'sent' else "←"
             
             print(f"[{time_str}] {direction_symbol} {entry['message']}")
+        
+        print("╚" + "═" * 50 + "╝")
 
     def broadcast_message(self, message):
         """
         Envía un mensaje broadcast a todos los hosts conocidos
-        
-        Args:
-            message (str): Mensaje a enviar
-            
-        Returns:
-            int: Número de hosts a los que se envió el mensaje
         """
         hosts = self.discovery.discovered_hosts
         
@@ -296,5 +307,5 @@ class ChatSystem:
             self.send_message(mac, f"[BROADCAST] {message}")
             sent_count += 1
         
-        print(f"Mensaje broadcast enviado a {sent_count} hosts")
+        print(f"📢 Mensaje broadcast enviado a {sent_count} hosts")
         return sent_count
