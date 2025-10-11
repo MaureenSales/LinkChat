@@ -142,7 +142,7 @@ class SendSecureMsg(Command):
             return
         try: 
             self.security.send_secure_msg(target_mac=self.target_mac, message=self.message)
-            print(f"{Colors.OKGREEN}✓ 🔒 Mensaje cifrado enviado a {self.target_mac}")
+            print(f"{Colors.OKGREEN}✓ 🔒 Mensaje cifrado enviado a {self.target_mac}{Colors.ENDC}")
         except: pass
             
 @dataclass

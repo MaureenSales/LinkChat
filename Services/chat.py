@@ -146,14 +146,30 @@ class ChatSystem:
             print("link-chat> ", end='', flush=True)
 
     def _handle_chat_message_start(self, frame, sender_mac):
-
+        """
+        Maneja el inicio de un mensaje fragmentado.
+        Guarda la metadata, incluyendo si el mensaje está cifrado (tiene campos de seguridad).
+        """
         key = sender_mac.lower()
-        
+        is_secure = False # Bandera para saber si es cifrado
+
         try:
             metadata = json.loads(frame.data.decode('utf-8'))
             total_fragments = metadata.get('total_fragments', 0)
             sender_hostname = metadata.get('sender_hostname', 'Unknown')
             timestamp = metadata.get('timestamp', time.time())
+            
+            # 💡 NUEVA LÓGICA: Detectar si la metadata corresponde a un mensaje cifrado
+            if self.security and 'ciphertext' in metadata and 'tag' in metadata:
+                is_secure = True
+                
+                # Para mensajes cifrados, el timestamp se recupera del campo 'aad'
+                if 'aad' in metadata:
+                    try:
+                        timestamp = float(b64decode(metadata['aad']).decode('utf-8'))
+                    except (ValueError, TypeError):
+                        pass
+
         except:
             print(f"[Chat] Error parseando metadata de mensaje fragmentado")
             return
@@ -163,7 +179,9 @@ class ChatSystem:
                 'fragments': [],
                 'total_fragments': total_fragments,
                 'sender_hostname': sender_hostname,
-                'timestamp': timestamp
+                'timestamp': timestamp,
+                'is_secure': is_secure, # 💡 Guardar el estado de seguridad
+                'security_metadata': metadata if is_secure else None # 💡 Guardar metadata de seguridad
             }
 
     def _handle_chat_message_data(self, frame, sender_mac):
@@ -203,6 +221,11 @@ class ChatSystem:
             fragments = buffer_info['fragments'][:]
             sender_hostname = buffer_info['sender_hostname']
             timestamp = buffer_info['timestamp']
+            is_secure = buffer_info['is_secure'] # 💡 Recuperar estado de seguridad
+            security_metadata = buffer_info['security_metadata'] # 💡 Recuperar metadata de seguridad
+            
+            # Limpiar buffer inmediatamente
+            del self.message_metadata[key]
         
         # Obtener profile_name del discovery
         host_info = self.discovery.get_host_info(sender_mac)
@@ -211,29 +234,47 @@ class ChatSystem:
         # Ordenar fragmentos por secuencia
         fragments.sort(key=lambda tup: tup[0])
         
-        # Ensamblar mensaje completo
+        # Ensamblar mensaje completo (cifrado o sin cifrar)
         message_bytes = b''.join([data for seq, data in fragments])
         
-        try:
-            message = message_bytes.decode('utf-8')
-        except UnicodeDecodeError:
-            print(f"[Chat] Error decodificando mensaje fragmentado")
-            with self.message_buffers_lock:
-                del self.message_metadata[key]
-            return
+        # 💡 NUEVA LÓGICA: DESCIFRAR SI ES NECESARIO
+        message = None
+        if is_secure and self.security and security_metadata:
+            # Reconstruir el objeto de seguridad incluyendo el mensaje_bytes (el ciphertext)
+            decryption_payload = {
+                'ciphertext': message_bytes, # El mensaje ensamblado es el ciphertext
+                'tag': security_metadata['tag'],
+                'aad': security_metadata['aad']
+            }
+            try:
+                decrypted_bytes = self.security.decrypt_message(sender_mac, decryption_payload)
+                message = decrypted_bytes.decode('utf-8')
+            except ValueError as e:
+                print(f"\n[Security] ⚠️  Error al descifrar mensaje fragmentado de {sender_mac}: {e}")
+                return
+        else:
+            # Mensaje no cifrado
+            try:
+                message = message_bytes.decode('utf-8')
+            except UnicodeDecodeError:
+                print(f"[Chat] Error decodificando mensaje fragmentado")
+                return
         
+        if not message:
+             print(f"[Chat] Mensaje fragmentado inválido o vacío de {sender_mac}")
+             return
+
         # Agregar al historial con profile_name
         self._add_to_history('received', sender_mac, message, sender_profile_name)
         
         # Mostrar mensaje con profile_name
         time_str = time.strftime('%H:%M:%S', time.localtime(timestamp))
-        print(f"\n✓ Mensaje completo recibido!")
+        secure_indicator = "🔒" if is_secure else ""
+        
+        print(f"\n{secure_indicator}✓ Mensaje completo recibido!")
         print(f"[{time_str}] {sender_profile_name} ({sender_mac}):")
         print(f"{message}")
-        
-        # Limpiar buffer
-        with self.message_buffers_lock:
-            del self.message_metadata[key]
+        print("link-chat> ", end='', flush=True)
 
 
     def _add_to_history(self, direction, mac, message, display_name):
