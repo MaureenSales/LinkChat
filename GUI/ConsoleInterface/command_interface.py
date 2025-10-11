@@ -177,7 +177,7 @@ class SendMesg(Command):
 
     def execute(self, *args, **kwargs):
         self.chat_system.send_message(self.target_mac, self.message)
-        print(f"{Colors.OKGREEN}✓ Mensaje enviado{Colors.ENDC}")
+        # print(f"{Colors.OKGREEN}✓ Mensaje enviado{Colors.ENDC}")
 
 @dataclass
 class Broadcast(Command):

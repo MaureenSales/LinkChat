@@ -6,6 +6,7 @@ from Services.chat import ChatSystem
 from GUI.ConsoleInterface.command_parser import CommandParser
 from Services.filetransfer import FileTransferManager
 from Services.linkchat_security import SecurityLayer
+from Services.ack_system import AckSystem
 
 @dataclass
 class AppConfig:
@@ -22,7 +23,8 @@ class DependencyContainer:
         self._discovery: Optional[HostDiscovery] = None
         self._file_transfer: Optional[FileTransferManager] = None
         self._command_parser: Optional[CommandParser] = None
-        self._security : Optional[SecurityLayer] = None
+        self._security: Optional[SecurityLayer] = None
+        self._ack_system: Optional[AckSystem] = None
 
     @property
     def link_manager(self) -> LinkLayerManager:
@@ -31,6 +33,14 @@ class DependencyContainer:
             print("📦 Inicializando LinkLayerManager...")
             self._link_manager = LinkLayerManager(self.config.interface)
         return self._link_manager
+    
+    @property
+    def ack_system(self) -> AckSystem:
+        """Singleton: AckSystem - Depende de link_manager"""
+        if self._ack_system is None:
+            print("✅ Inicializando AckSystem...")
+            self._ack_system = AckSystem(link_manager=self.link_manager)
+        return self._ack_system
     
     @property
     def security(self) -> SecurityLayer:
@@ -55,13 +65,14 @@ class DependencyContainer:
     
     @property
     def chat(self) -> ChatSystem:
-        """Singleton: ChatSystem - Depende de link_manager, discovery, security"""
+        """Singleton: ChatSystem - Depende de link_manager, discovery, security, ack_system"""
         if self._chat is None:
             print("💬 Inicializando ChatSystem...")
             self._chat = ChatSystem(
                 link_manager=self.link_manager,
                 discovery=self.discovery,
-                security=self.security
+                security=self.security,
+                ack_system=self.ack_system
             )
         return self._chat
     
@@ -79,7 +90,7 @@ class DependencyContainer:
     def get_command_parser(self, app) -> CommandParser:
         """Singleton: CommandParser - Depende de app"""
         if self._command_parser is None:
-            print("⌨️  Inicializando CommandParser...")
+            print("⌨️ Inicializando CommandParser...")
             self._command_parser = CommandParser(app)
         return self._command_parser
     
@@ -89,6 +100,7 @@ class DependencyContainer:
         _ = self.link_manager
         
         # 2. Capas que dependen de link_manager
+        _ = self.ack_system
         _ = self.security
         _ = self.discovery
         
@@ -97,7 +109,7 @@ class DependencyContainer:
         _ = self.file_transfer
 
         if app:
-            _= self.get_command_parser(app)
+            _ = self.get_command_parser(app)
         
         print("✅ Todos los componentes inicializados")
 
