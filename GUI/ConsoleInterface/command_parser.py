@@ -285,19 +285,17 @@ class CommandParser:
                     return
 
                 folder_path_raw = ' '.join(args[1:])
-                compress = True
+                compress = False
                 # Manejo de la opción 'compress' si se pasa como último argumento
-                if folder_path_raw.lower().endswith((' false', ' no')):
-                    compress = False
-                    folder_path = folder_path_raw.rsplit(' ', 1)[0]
-                else:
-                    folder_path = folder_path_raw
+                if len(args) > 2 and args[-1].lower() in ['true', 'si', 'con']:
+                    compress = True
+                    folder_path_raw = ' '.join(args[1:-1])
                 
                 # La validación de existencia de carpeta la hace el propio SendFolder
                 command = SendFolder(
                     file_transfer=self.file_transfer,
                     target_mac=target_mac,
-                    folder_path=folder_path,
+                    folder_path=folder_path_raw,
                     compress=compress
                 )
         

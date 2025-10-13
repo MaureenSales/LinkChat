@@ -40,7 +40,7 @@ class Help(Command):
 
 {Colors.HEADER}📁 ARCHIVOS{Colors.ENDC}
   sendfile, sf <MAC> <archivo>       Enviar archivo
-  sendfolder, sfd <MAC> <carpeta>    Enviar carpeta
+  sendfolder, sfd <MAC> <carpeta> [compress]    Enviar carpeta
   listfiles, lf                      Listar recibidos
 
 {Colors.HEADER}🔐 SEGURIDAD{Colors.ENDC}
@@ -62,10 +62,12 @@ class Help(Command):
   • Use TAB para autocompletar comandos y MACs
   • Los alias cortos están disponibles (ej: 's' en vez de 'send')
   • Presione ↑/↓ para navegar el historial de comandos
+  • Use 'compress' al final para comprimir carpetas
   
 {Colors.OKCYAN}📖 EJEMPLOS:{Colors.ENDC}
   s aa:bb:cc:dd:ee:ff Hola!
   sf aa:bb:cc:dd:ee:ff documento.pdf
+  sfd aa:bb:cc:dd:ee:ff /ruta/carpeta compress
   bc ¿Alguien disponible?
   conv aa:bb:cc:dd:ee:ff
 """
@@ -205,7 +207,7 @@ class SendFile(Command):
     def execute(self, *args, **kwargs):
         
         import os
-        if not os.path.isfile(self.filepath):
+        if not os.path.isfile(self.file_path):  # ✅ CORREGIDO: era self.filepath
             print(f"{Colors.FAIL}✗ Archivo no encontrado: {self.file_path}")
             return
         
@@ -225,11 +227,17 @@ class SendFolder(Command):
             print(f"{Colors.FAIL}✗ Carpeta no encontrada: {self.folder_path}")
             return
         
-        print(f"{Colors.OKCYAN} Enviando carpeta '{os.path.basename(self.folder_path)}' a {self.target_mac}{Colors.ENDC}")
-        print(f"{Colors.OKCYAN} Ruta completa: {self.folder_path}{Colors.ENDC}")
-        print(f"{Colors.OKBLUE} Compresión: {'Sí' if self.compress else 'No'} {Colors.ENDC}")
+        print(f"{Colors.OKCYAN}📦 Enviando carpeta '{os.path.basename(self.folder_path)}' a {self.target_mac}{Colors.ENDC}")
+        print(f"{Colors.OKCYAN}📂 Ruta completa: {self.folder_path}{Colors.ENDC}")
+        print(f"{Colors.OKBLUE}🗜️  Compresión: {'✅ Sí' if self.compress else '❌ No'}{Colors.ENDC}")
         
-        success = self.file_transfer.send_folder(self.target_mac, self.folder_path, self.compress)
+        # ✅ CORREGIDO: Pasar folder_id y compress correctamente
+        success = self.file_transfer.send_folder(
+            dst_mac=self.target_mac, 
+            folder_path=self.folder_path, 
+            folder_id=1,  # Puedes generar un ID único si es necesario
+            compress=self.compress
+        )
         
         if success:
             print(f"✅ Carpeta enviada exitosamente")

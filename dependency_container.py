@@ -7,10 +7,10 @@ from GUI.ConsoleInterface.command_parser import CommandParser
 from Services.filetransfer import FileTransferManager
 from Services.linkchat_security import SecurityLayer
 from Services.ack_system import AckSystem
-
+from interface_detector import select_interface_interactive
 @dataclass
 class AppConfig:
-    interface: str = 'eth0'
+    interface: str = select_interface_interactive()
     rsa_key_size: int = 2048
 
 

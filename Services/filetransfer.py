@@ -53,15 +53,15 @@ class FileTransferManager:
                 'type': 'file'
             }).encode('utf-8')
         
-            self.link_layer.send_message(dst_mac, MessageType.FILE_START, metadata, 
+            self.link_manager.send_message(dst_mac, MessageType.FILE_START, metadata, 
                                      sequence=0, file_id=file_id)
 
             for i, frag in enumerate(fragments, start=1):
-                self.link_layer.send_message(dst_mac, MessageType.FILE_DATA, frag, 
+                self.link_manager.send_message(dst_mac, MessageType.FILE_DATA, frag, 
                                          sequence=i, file_id=file_id)
                 time.sleep(0.01)
 
-            self.link_layer.send_message(dst_mac, MessageType.FILE_END, b'', 
+            self.link_manager.send_message(dst_mac, MessageType.FILE_END, b'', 
                                      sequence=len(fragments)+1, file_id=file_id)
 
             print(f"[FileTransfer] Archivo '{filepath}' enviado a {dst_mac} en {len(fragments)} fragmentos.")
@@ -71,7 +71,7 @@ class FileTransferManager:
             print(f"[FileTransfer] Error enviando archivo: {e}")
             return False
 
-    def send_folder(self, dst_mac, folder_path, folder_id=1, compress=True):
+    def send_folder(self, dst_mac, folder_path, folder_id=1, compress=False):
         """ENVÍO DE CARPETAS """
         if not os.path.isdir(folder_path):
             print(f"[FileTransfer] Carpeta no encontrada: {folder_path}")
@@ -148,12 +148,12 @@ class FileTransferManager:
             }).encode('utf-8')
             
             # Enviar inicio
-            self.link_layer.send_message(dst_mac, MessageType.FILE_START, metadata, 
+            self.link_manager.send_message(dst_mac, MessageType.FILE_START, metadata, 
                                      sequence=0, file_id=folder_id)
             
             # Enviar fragmentos con progreso
             for i, frag in enumerate(fragments, start=1):
-                self.link_layer.send_message(dst_mac, MessageType.FILE_DATA, frag, 
+                self.link_manager.send_message(dst_mac, MessageType.FILE_DATA, frag, 
                                          sequence=i, file_id=folder_id)
                 
                 # Mostrar progreso
@@ -164,7 +164,7 @@ class FileTransferManager:
                 time.sleep(0.01)
             
             # Enviar fin
-            self.link_layer.send_message(dst_mac, MessageType.FILE_END, b'', 
+            self.link_manager.send_message(dst_mac, MessageType.FILE_END, b'', 
                                      sequence=len(fragments)+1, file_id=folder_id)
             
             print(f"[FileTransfer] ✓ Carpeta '{folder_name}' enviada exitosamente")
@@ -208,7 +208,7 @@ class FileTransferManager:
             }).encode('utf-8')
             
             # Enviar manifest
-            self.link_layer.send_message(dst_mac, MessageType.FILE_START, files_metadata, 
+            self.link_manager.send_message(dst_mac, MessageType.FILE_START, files_metadata, 
                                      sequence=0, file_id=folder_id)
             
             # Enviar cada archivo individualmente
@@ -257,17 +257,17 @@ class FileTransferManager:
                     fragments.append(chunk)
             
             # Enviar con metadata personalizada
-            self.link_layer.send_message(dst_mac, MessageType.FILE_START, metadata, 
+            self.link_manager.send_message(dst_mac, MessageType.FILE_START, metadata, 
                                      sequence=0, file_id=file_id)
             
             # Enviar fragmentos
             for i, frag in enumerate(fragments, start=1):
-                self.link_layer.send_message(dst_mac, MessageType.FILE_DATA, frag, 
+                self.link_manager.send_message(dst_mac, MessageType.FILE_DATA, frag, 
                                          sequence=i, file_id=file_id)
                 time.sleep(0.01)
             
             # Enviar fin
-            self.link_layer.send_message(dst_mac, MessageType.FILE_END, b'', 
+            self.link_manager.send_message(dst_mac, MessageType.FILE_END, b'', 
                                      sequence=len(fragments)+1, file_id=file_id)
             
             return True
